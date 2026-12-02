@@ -1,0 +1,62 @@
+name: Build KawaiiMusic Island APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Siapkan project (project-island.zip diekstrak ke folder island/)
+        run: |
+          if [ -f project-island.zip ]; then
+            rm -rf island
+            mkdir -p island
+            unzip -oq project-island.zip -d island
+          fi
+          if [ -f island/app/build.gradle ]; then
+            echo "PROJECT_DIR=island" >> "$GITHUB_ENV"
+          else
+            echo "::error::Project tidak ditemukan. Unggah project-island.zip ke root repo ini (atau isi folder island/ dengan isi project)."
+            exit 1
+          fi
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Siapkan Android SDK (platform 34)
+        run: |
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || true
+
+      - name: Build APK (debug, bisa langsung dipasang)
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Beri nama APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: cp app/build/outputs/apk/debug/app-debug.apk KawaiiMusicIsland.apk
+
+      - name: Upload KawaiiMusicIsland.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: KawaiiMusicIsland
+          path: ${{ env.PROJECT_DIR }}/KawaiiMusicIsland.apk
+          if-no-files-found: error
+          
